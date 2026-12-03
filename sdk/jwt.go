@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -9,8 +10,6 @@ import (
 )
 
 const jwtLeeway = 2 * time.Minute
-
-var jwtSigningAlgorithm = jwt.SigningMethodRS256
 
 var (
 	errTokenParseMissingArguments = errors.New("token and/or client id missing in jwtParser.Parse call")
@@ -125,19 +124,12 @@ type jwtParser struct {
 
 func newJWTParser(issuer string) *jwtParser {
 	return &jwtParser{
-		parser: jwt.NewParser(
-			jwt.WithValidMethods([]string{jwtSigningAlgorithm.Alg()}),
-			// Applies to "exp", "nbf" and "iat" claims.
-			jwt.WithLeeway(jwtLeeway),
-			jwt.WithExpirationRequired(),
-			// "exp" and "nbf" claims are always verified, "iat" is optional as per JWT RFC.
-			jwt.WithIssuedAt(),
-		),
+		parser: jwt.NewParser(),
 		issuer: issuer,
 	}
 }
 
-// Parse parses provided JWT and performs basic token signature and expiration claim validation.
+// Parse reads an access token's claims without verifying its signature.
 func (j *jwtParser) Parse(tokenString, clientID string) (*jwtClaims, error) {
 	if tokenString == "" || clientID == "" {
 		return nil, errTokenParseMissingArguments
@@ -146,8 +138,21 @@ func (j *jwtParser) Parse(tokenString, clientID string) (*jwtClaims, error) {
 		expectedClientID: clientID,
 		expectedIssuer:   j.issuer,
 	}
-	if _, _, err := j.parser.ParseUnverified(tokenString, &claims); err != nil {
-		return nil, err
+	token, parts, err := j.parser.ParseUnverified(tokenString, &claims)
+	if err != nil {
+		if !errors.Is(err, jwt.ErrTokenUnverifiable) || token == nil || len(parts) != 3 {
+			return nil, err
+		}
+		switch token.Header["alg"] {
+		case "ML-DSA-44", "ML-DSA-65", "ML-DSA-87":
+			// ParseUnverified decodes the claims before looking up the signing method.
+			// Check the signature encoding that it would otherwise decode next.
+			if _, err := j.parser.DecodeSegment(parts[2]); err != nil {
+				return nil, fmt.Errorf("%w: could not base64 decode signature: %w", jwt.ErrTokenMalformed, err)
+			}
+		default:
+			return nil, err
+		}
 	}
 	if err := claims.Validate(); err != nil {
 		return nil, errors.Wrap(err, "token has invalid claims")
