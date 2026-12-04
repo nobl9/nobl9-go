@@ -90,7 +90,7 @@ func TestJWTParser_Parse(t *testing.T) {
 	})
 }
 
-func TestJWTParser_Parse_MLDSA(t *testing.T) {
+func TestJWTParser_Parse_PostQuantumAlgorithms(t *testing.T) {
 	const issuer = "https://issuer.example.com"
 	const clientID = "sdk-client"
 
