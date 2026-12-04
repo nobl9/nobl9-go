@@ -13,6 +13,8 @@ import (
 
 const testIssuer = "https://accounts.nobl9.com/oauth2/ausdh151kj9OOWv5x191"
 
+var jwtSigningAlgorithm = jwt.SigningMethodRS256
+
 func TestJWTParser_Parse(t *testing.T) {
 	t.Run("return error if either token or clientID are empty", func(t *testing.T) {
 		_, err := new(jwtParser).Parse("", "")
@@ -86,6 +88,50 @@ func TestJWTParser_Parse(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestJWTParser_Parse_PostQuantumAlgorithms(t *testing.T) {
+	const issuer = "https://issuer.example.com"
+	const clientID = "sdk-client"
+
+	parser := newJWTParser(issuer)
+	for _, tt := range []struct {
+		name        string
+		algorithm   string
+		signature   string
+		expired     bool
+		expectedErr error
+	}{
+		{name: "ML-DSA-44", algorithm: "ML-DSA-44", signature: "c2ln"},
+		{name: "ML-DSA-65", algorithm: "ML-DSA-65", signature: "c2ln"},
+		{name: "ML-DSA-87", algorithm: "ML-DSA-87", signature: "c2ln"},
+		{name: "unknown algorithm", algorithm: "unregistered", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "invalid signature encoding", algorithm: "ML-DSA-65", signature: "!", expectedErr: jwt.ErrTokenMalformed},
+		{name: "expired token", algorithm: "ML-DSA-65", signature: "c2ln", expired: true, expectedErr: errTokenExpired},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			expiry := time.Now().Add(time.Hour)
+			if tt.expired {
+				expiry = time.Now().Add(-time.Hour)
+			}
+			claims := jwtClaims{
+				RegisteredClaims: jwt.RegisteredClaims{Issuer: issuer, ExpiresAt: jwt.NewNumericDate(expiry)},
+				ClaimID:          clientID,
+				M2MProfile:       stringOrObject[jwtClaimM2MProfile]{Value: &jwtClaimM2MProfile{Organization: "example"}},
+			}
+			token := jwt.NewWithClaims(jwtSigningAlgorithm, claims)
+			token.Header["alg"] = tt.algorithm
+			unsigned, err := token.SigningString()
+			require.NoError(t, err)
+			result, err := parser.Parse(unsigned+"."+tt.signature, clientID)
+			if tt.expectedErr != nil {
+				require.ErrorIs(t, err, tt.expectedErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, "example", result.M2MProfile.Value.Organization)
+		})
+	}
 }
 
 func TestJWTParser_Parse_VerifyClaims(t *testing.T) {

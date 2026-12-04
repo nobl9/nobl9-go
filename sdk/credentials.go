@@ -70,7 +70,7 @@ type credentialsStore struct {
 	// It carries the optional custom TLS transport so authenticated requests
 	// to the Nobl9 API observe [Config.CACertFile] just like the IDP token request.
 	apiTransport http.RoundTripper
-	// tokenParser is used to verify the token and its claims.
+	// tokenParser reads and validates the token's claims.
 	tokenParser accessTokenParser
 	// tokenProvider is used to provide an access token.
 	tokenProvider accessTokenProvider
