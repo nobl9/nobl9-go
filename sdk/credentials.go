@@ -238,7 +238,7 @@ func (c *credentialsStore) requestNewToken(ctx context.Context) (err error) {
 	return c.setNewToken(token)
 }
 
-// setNewToken parses and verifies the provided JWT using [accessTokenParser].
+// setNewToken reads and validates the token's claims using [accessTokenParser].
 // It will then decode the user profile (e.g. m2mProfile) from the extracted claims and set
 // the new values for the profile, access token and claims fields.
 func (c *credentialsStore) setNewToken(token string) error {

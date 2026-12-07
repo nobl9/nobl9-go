@@ -3,6 +3,7 @@ package sdk
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -90,23 +91,43 @@ func TestJWTParser_Parse(t *testing.T) {
 	})
 }
 
-func TestJWTParser_Parse_PostQuantumAlgorithms(t *testing.T) {
+func TestJWTParser_Parse_Algorithms(t *testing.T) {
 	const issuer = "https://issuer.example.com"
 	const clientID = "sdk-client"
 
 	parser := newJWTParser(issuer)
 	for _, tt := range []struct {
 		name        string
-		algorithm   string
+		algorithm   any
 		signature   string
 		expired     bool
 		expectedErr error
 	}{
+		{name: "RS256", algorithm: "RS256", signature: "c2ln"},
 		{name: "ML-DSA-44", algorithm: "ML-DSA-44", signature: "c2ln"},
 		{name: "ML-DSA-65", algorithm: "ML-DSA-65", signature: "c2ln"},
 		{name: "ML-DSA-87", algorithm: "ML-DSA-87", signature: "c2ln"},
+		{name: "unsigned", algorithm: "none", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "HMAC", algorithm: "HS256", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "ECDSA", algorithm: "ES256", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "RSA with SHA-384", algorithm: "RS384", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "RSA with PSS", algorithm: "PS256", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "EdDSA", algorithm: "EdDSA", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
 		{name: "unknown algorithm", algorithm: "unregistered", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
-		{name: "invalid signature encoding", algorithm: "ML-DSA-65", signature: "!", expectedErr: jwt.ErrTokenMalformed},
+		{name: "empty algorithm", algorithm: "", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "lowercase algorithm", algorithm: "rs256", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "missing algorithm", signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{
+			name: "null algorithm", algorithm: json.RawMessage("null"),
+			signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable,
+		},
+		{name: "numeric algorithm", algorithm: 256, signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{name: "boolean algorithm", algorithm: true, signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
+		{
+			name: "object algorithm", algorithm: map[string]string{"name": "RS256"},
+			signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable,
+		},
+		{name: "array algorithm", algorithm: []string{"RS256"}, signature: "c2ln", expectedErr: jwt.ErrTokenUnverifiable},
 		{name: "expired token", algorithm: "ML-DSA-65", signature: "c2ln", expired: true, expectedErr: errTokenExpired},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -121,11 +142,15 @@ func TestJWTParser_Parse_PostQuantumAlgorithms(t *testing.T) {
 			}
 			token := jwt.NewWithClaims(jwtSigningAlgorithm, claims)
 			token.Header["alg"] = tt.algorithm
+			if tt.algorithm == nil {
+				delete(token.Header, "alg")
+			}
 			unsigned, err := token.SigningString()
 			require.NoError(t, err)
 			result, err := parser.Parse(unsigned+"."+tt.signature, clientID)
 			if tt.expectedErr != nil {
 				require.ErrorIs(t, err, tt.expectedErr)
+				require.Nil(t, result)
 				return
 			}
 			require.NoError(t, err)
@@ -134,13 +159,43 @@ func TestJWTParser_Parse_PostQuantumAlgorithms(t *testing.T) {
 	}
 }
 
+func TestJWTParser_Parse_InvalidSignatures(t *testing.T) {
+	const issuer = "https://issuer.example.com"
+	const clientID = "sdk-client"
+
+	claims := jwtClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer: issuer, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+		ClaimID:    clientID,
+		M2MProfile: stringOrObject[jwtClaimM2MProfile]{Value: &jwtClaimM2MProfile{Organization: "example"}},
+	}
+	for _, algorithm := range []string{"RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"} {
+		t.Run(algorithm, func(t *testing.T) {
+			token := jwt.NewWithClaims(jwtSigningAlgorithm, claims)
+			token.Header["alg"] = algorithm
+			unsigned, err := token.SigningString()
+			require.NoError(t, err)
+
+			for _, tt := range []struct {
+				name      string
+				signature string
+			}{
+				{name: "empty"},
+				{name: "invalid encoding", signature: "!"},
+				{name: "empty decoded signature", signature: "\r\n"},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					result, err := newJWTParser(issuer).Parse(unsigned+"."+tt.signature, clientID)
+					require.ErrorIs(t, err, jwt.ErrTokenMalformed)
+					require.Nil(t, result)
+				})
+			}
+		})
+	}
+}
+
 func TestJWTParser_Parse_VerifyClaims(t *testing.T) {
-	// Create a signed token and use the generated public key to create JWK.
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-
-	const kid = "my-kid"
-
 	validAgentProfile := jwtClaimAgentProfile{
 		User:         "John Wick",
 		Organization: "nobl9-dev",
@@ -240,22 +295,26 @@ func TestJWTParser_Parse_VerifyClaims(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			jwtToken := jwt.NewWithClaims(jwtSigningAlgorithm, test.Claims)
-			jwtToken.Header["kid"] = kid
-			token, err := jwtToken.SignedString(rsaKey)
-			require.NoError(t, err)
-			parser := newJWTParser(testIssuer)
+			for _, algorithm := range []string{"RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"} {
+				t.Run(algorithm, func(t *testing.T) {
+					jwtToken := jwt.NewWithClaims(jwtSigningAlgorithm, test.Claims)
+					jwtToken.Header["alg"] = algorithm
+					unsigned, err := jwtToken.SigningString()
+					require.NoError(t, err)
+					parser := newJWTParser(testIssuer)
 
-			_, err = parser.Parse(token, "123")
-			switch {
-			case test.ErrorIs != nil:
-				require.Error(t, err)
-				assert.ErrorIs(t, err, test.ErrorIs)
-			case test.ErrorMessage != "":
-				require.Error(t, err)
-				assert.ErrorContains(t, err, test.ErrorMessage)
-			default:
-				require.NoError(t, err)
+					_, err = parser.Parse(unsigned+".c2ln", "123")
+					switch {
+					case test.ErrorIs != nil:
+						require.Error(t, err)
+						assert.ErrorIs(t, err, test.ErrorIs)
+					case test.ErrorMessage != "":
+						require.Error(t, err)
+						assert.ErrorContains(t, err, test.ErrorMessage)
+					default:
+						require.NoError(t, err)
+					}
+				})
 			}
 		})
 	}

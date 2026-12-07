@@ -140,19 +140,22 @@ func (j *jwtParser) Parse(tokenString, clientID string) (*jwtClaims, error) {
 	}
 	token, parts, err := j.parser.ParseUnverified(tokenString, &claims)
 	if err != nil {
+		// ParseUnverified decodes claims before looking up the signing method.
 		if !errors.Is(err, jwt.ErrTokenUnverifiable) || token == nil || len(parts) != 3 {
 			return nil, err
 		}
-		switch token.Header["alg"] {
-		case "ML-DSA-44", "ML-DSA-65", "ML-DSA-87":
-			// ParseUnverified decodes the claims before looking up the signing method.
-			// Check the signature encoding that it would otherwise decode next.
-			if _, err := j.parser.DecodeSegment(parts[2]); err != nil {
-				return nil, fmt.Errorf("%w: could not base64 decode signature: %w", jwt.ErrTokenMalformed, err)
-			}
-		default:
-			return nil, err
-		}
+	}
+	switch token.Header["alg"] {
+	case "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87":
+	default:
+		return nil, fmt.Errorf("%w: unsupported signing algorithm", jwt.ErrTokenUnverifiable)
+	}
+	signature, err := j.parser.DecodeSegment(parts[2])
+	if err != nil {
+		return nil, fmt.Errorf("%w: could not base64 decode signature: %w", jwt.ErrTokenMalformed, err)
+	}
+	if len(signature) == 0 {
+		return nil, fmt.Errorf("%w: token signature is empty", jwt.ErrTokenMalformed)
 	}
 	if err := claims.Validate(); err != nil {
 		return nil, errors.Wrap(err, "token has invalid claims")
