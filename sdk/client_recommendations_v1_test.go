@@ -117,6 +117,22 @@ func TestClient_Recommendations_V1_Get_ReturnsAPIErrors(t *testing.T) {
 	assert.Equal(t, "recommendation not found", httpErr.Errors[0].Title)
 }
 
+func TestClient_Recommendations_V1_Get_RejectsInvalidIDs(t *testing.T) {
+	client, srv := prepareTestClient(t, endpointConfig{
+		Path: "api/recommendations/v1",
+		TestRequestFunc: func(t *testing.T, r *http.Request) {
+			t.Errorf("unexpected request to %s", r.URL)
+		},
+	})
+	defer srv.Close()
+
+	for _, id := range []string{"", ".", ".."} {
+		_, err := client.Recommendations().V1().Get(context.Background(), id)
+		require.Error(t, err, "id %q", id)
+		assert.Contains(t, err.Error(), "invalid recommendation ID")
+	}
+}
+
 func testRecommendation() recommendationsV1.Recommendation {
 	return recommendationsV1.Recommendation{
 		ID:          "6f0b5c3e-4d1a-4a7e-9a59-2f1f0f3b7c11",
