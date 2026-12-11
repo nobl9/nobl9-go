@@ -98,7 +98,6 @@ func TestReplayAvailabilityFailoverUnmarshal(t *testing.T) {
 	err := json.Unmarshal([]byte(`{
 		"available": false,
 		"reason": "failover_period_overlap",
-		"message": "Replay is unavailable: Direct p/cw failed over.",
 		"failover": {
 			"metricSource": {"name": "cw-failover-test", "project": "cloudwatch-failover-test", "kind": "Direct"},
 			"from": {"region": "us-west-2"},
@@ -113,7 +112,6 @@ func TestReplayAvailabilityFailoverUnmarshal(t *testing.T) {
 	assert.Equal(t, ReplayAvailability{
 		Available: false,
 		Reason:    ReplayFailoverPeriodOverlap,
-		Message:   "Replay is unavailable: Direct p/cw failed over.",
 		Failover: &ReplayFailover{
 			MetricSource: v1alphaSLO.MetricSourceSpec{
 				Name:    "cw-failover-test",
