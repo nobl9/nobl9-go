@@ -14,6 +14,6 @@ type Endpoints interface {
 	List(ctx context.Context, request ListRequest) (response ListResponse, err error)
 	// Get returns the recommendation with the given ID.
 	// It returns a 404 error when the recommendation does not exist,
-	// or when the caller cannot view its data source or any of its actions.
+	// or when the caller cannot view its subject or any of its actions.
 	Get(ctx context.Context, id string) (response Recommendation, err error)
 }

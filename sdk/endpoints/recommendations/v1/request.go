@@ -5,14 +5,14 @@ import "time"
 // ListRequest filters the recommendations returned by [Endpoints.List].
 // Every field is optional.
 //
-// To get the latest recommendation for a data source, set SubjectKind,
+// To get the latest recommendation for a subject, set SubjectKind,
 // SubjectProject and SubjectName, and set PageSize to 1.
 type ListRequest struct {
-	// SubjectKind is the kind of the data source.
+	// SubjectKind is the kind of the subject.
 	SubjectKind SubjectKind
-	// SubjectProject is the project of the data source.
+	// SubjectProject is the project of the subject.
 	SubjectProject string
-	// SubjectName is the name of the data source.
+	// SubjectName is the name of the subject.
 	SubjectName string
 	// IssueFamily returns only recommendations for this kind of problem.
 	IssueFamily IssueFamily

@@ -2,7 +2,8 @@ package v1
 
 import "time"
 
-// SubjectKind is the kind of data source a recommendation is for.
+// SubjectKind is the kind of resource a recommendation is about.
+// Today both kinds are data sources. New kinds can appear.
 type SubjectKind string
 
 const (
@@ -11,6 +12,7 @@ const (
 )
 
 // IssueFamily is the kind of problem a recommendation is about.
+// New families can appear.
 type IssueFamily string
 
 // IssueFamilyNoData means an SLO stopped receiving data.
@@ -22,7 +24,7 @@ type ListResponse struct {
 	NextPageToken string `json:"nextPageToken,omitempty"`
 }
 
-// Recommendation lists the actions recommended for a data source.
+// Recommendation lists the actions recommended for one subject.
 // It holds only the actions the caller can view, and at least one.
 type Recommendation struct {
 	ID          string      `json:"id"`
@@ -33,7 +35,7 @@ type Recommendation struct {
 	Actions     []Action  `json:"actions"`
 }
 
-// Subject is the data source a recommendation is for.
+// Subject is the resource a recommendation is about.
 type Subject struct {
 	Kind    SubjectKind `json:"kind"`
 	Project string      `json:"project"`

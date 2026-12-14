@@ -49,7 +49,7 @@ func (e endpoints) List(ctx context.Context, request ListRequest) (response List
 
 // Get returns the recommendation with the given ID.
 // It returns a 404 error when the recommendation does not exist,
-// or when the caller cannot view its data source or any of its actions.
+// or when the caller cannot view its subject or any of its actions.
 func (e endpoints) Get(ctx context.Context, id string) (response Recommendation, err error) {
 	// An empty ID would request the list, and "." or ".." would leave the API path.
 	if id == "" || id == "." || id == ".." {
