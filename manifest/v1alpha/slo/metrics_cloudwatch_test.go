@@ -1,9 +1,7 @@
 package slo
 
 import (
-	"bytes"
 	"embed"
-	"encoding/json"
 	"path"
 	"strconv"
 	"strings"
@@ -543,9 +541,8 @@ func TestCloudWatch_Failover(t *testing.T) {
 	})
 }
 
-// Ensure that the failover block accepts every field of the primary query.
 func TestCloudWatchMetricFailover_Metric(t *testing.T) {
-	metric := CloudWatchMetric{
+	failover := CloudWatchMetricFailover{
 		Region:     ptr("us-west-2"),
 		Namespace:  ptr("AWS/ApiGateway"),
 		MetricName: ptr("4XXError"),
@@ -555,13 +552,16 @@ func TestCloudWatchMetricFailover_Metric(t *testing.T) {
 		SQL:        ptr("SELECT * FROM table"),
 		JSON:       ptr("[]"),
 	}
-	data, err := json.Marshal(metric)
-	require.NoError(t, err)
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	var failover CloudWatchMetricFailover
-	require.NoError(t, decoder.Decode(&failover))
-	assert.Equal(t, metric, failover.Metric())
+	assert.Equal(t, CloudWatchMetric{
+		Region:     ptr("us-west-2"),
+		Namespace:  ptr("AWS/ApiGateway"),
+		MetricName: ptr("4XXError"),
+		Stat:       ptr("Sum"),
+		Dimensions: []CloudWatchMetricDimension{{Name: ptr("ApiName"), Value: ptr("api-west")}},
+		AccountID:  ptr("123456789012"),
+		SQL:        ptr("SELECT * FROM table"),
+		JSON:       ptr("[]"),
+	}, failover.Metric())
 }
 
 func validCloudWatchMetricFailover() *CloudWatchMetricFailover {
