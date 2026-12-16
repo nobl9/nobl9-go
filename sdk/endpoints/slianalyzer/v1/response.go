@@ -120,3 +120,16 @@ const (
 	StatusCalculationFailed      Status = "calculation_failed"
 	StatusCalculationCompleted   Status = "calculation_completed"
 )
+
+// ErrorCode is the code of a refused SLI analysis request, sent in the code field of the API error.
+type ErrorCode string
+
+// SLI analysis error codes.
+const (
+	// ErrorCodeConcurrentImportRunsLimitExhausted means the organization already runs
+	// the maximum number of analysis imports.
+	ErrorCodeConcurrentImportRunsLimitExhausted ErrorCode = "concurrent_analysis_import_runs_limit_exhausted"
+	// ErrorCodeFailoverPeriodOverlap means the analysis period overlaps a failover period
+	// of the data source.
+	ErrorCodeFailoverPeriodOverlap ErrorCode = "failover_period_overlap"
+)
