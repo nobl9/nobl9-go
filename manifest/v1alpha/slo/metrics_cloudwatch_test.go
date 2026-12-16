@@ -1,9 +1,10 @@
 package slo
 
 import (
+	"bytes"
 	"embed"
+	"encoding/json"
 	"path"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -542,22 +543,25 @@ func TestCloudWatch_Failover(t *testing.T) {
 	})
 }
 
-func TestCloudWatchMetricFailover_FieldsMatchCloudWatchMetric(t *testing.T) {
-	metricType := reflect.TypeOf(CloudWatchMetric{})
-	failoverType := reflect.TypeOf(CloudWatchMetricFailover{})
-	var metricFields []reflect.StructField
-	for i := range metricType.NumField() {
-		if field := metricType.Field(i); field.Name != "Failover" {
-			metricFields = append(metricFields, field)
-		}
+// Ensure that the failover block accepts every field of the primary query.
+func TestCloudWatchMetricFailover_Metric(t *testing.T) {
+	metric := CloudWatchMetric{
+		Region:     ptr("us-west-2"),
+		Namespace:  ptr("AWS/ApiGateway"),
+		MetricName: ptr("4XXError"),
+		Stat:       ptr("Sum"),
+		Dimensions: []CloudWatchMetricDimension{{Name: ptr("ApiName"), Value: ptr("api-west")}},
+		AccountID:  ptr("123456789012"),
+		SQL:        ptr("SELECT * FROM table"),
+		JSON:       ptr("[]"),
 	}
-	require.Len(t, metricFields, failoverType.NumField())
-	for i, field := range metricFields {
-		failoverField := failoverType.Field(i)
-		assert.Equal(t, field.Name, failoverField.Name)
-		assert.Equal(t, field.Type, failoverField.Type, field.Name)
-		assert.Equal(t, field.Tag, failoverField.Tag, field.Name)
-	}
+	data, err := json.Marshal(metric)
+	require.NoError(t, err)
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var failover CloudWatchMetricFailover
+	require.NoError(t, decoder.Decode(&failover))
+	assert.Equal(t, metric, failover.Metric())
 }
 
 func validCloudWatchMetricFailover() *CloudWatchMetricFailover {
@@ -586,46 +590,47 @@ func TestCloudWatch_CountMetrics(t *testing.T) {
 		err := validate(slo)
 		testutils.AssertNoError(t, slo, err)
 	})
-	for name, test := range map[string]struct {
-		SLO                 SLO
-		FailoverOnGoodOrBad bool
-		FailoverOnTotal     bool
-	}{
-		"failover for good and total": {
-			SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnGoodOrBad: true, FailoverOnTotal: true,
-		},
-		"failover for bad and total": {
-			SLO: validBadOverTotalCloudWatchSLO(), FailoverOnGoodOrBad: true, FailoverOnTotal: true,
-		},
-		"failover only for good":            {SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnGoodOrBad: true},
-		"failover only for bad":             {SLO: validBadOverTotalCloudWatchSLO(), FailoverOnGoodOrBad: true},
-		"failover only for total with good": {SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnTotal: true},
-		"failover only for total with bad":  {SLO: validBadOverTotalCloudWatchSLO(), FailoverOnTotal: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			slo := test.SLO
-			countMetrics := slo.Spec.Objectives[0].CountMetrics
-			if test.FailoverOnGoodOrBad {
-				for _, metric := range []*MetricSpec{countMetrics.GoodMetric, countMetrics.BadMetric} {
+	t.Run("failover for both queries of the ratio", func(t *testing.T) {
+		for name, slo := range map[string]SLO{
+			"good and total": validCountMetricSLO(v1alpha.CloudWatch),
+			"bad and total":  validBadOverTotalCloudWatchSLO(),
+		} {
+			t.Run(name, func(t *testing.T) {
+				countMetrics := slo.Spec.Objectives[0].CountMetrics
+				for _, metric := range []*MetricSpec{countMetrics.GoodMetric, countMetrics.BadMetric, countMetrics.TotalMetric} {
 					if metric != nil {
 						metric.CloudWatch.Failover = validCloudWatchMetricFailover()
 					}
 				}
-			}
-			if test.FailoverOnTotal {
-				countMetrics.TotalMetric.CloudWatch.Failover = validCloudWatchMetricFailover()
-			}
-			err := validate(slo)
-			if test.FailoverOnGoodOrBad == test.FailoverOnTotal {
+				err := validate(slo)
 				testutils.AssertNoError(t, slo, err)
-			} else {
+			})
+		}
+	})
+	t.Run("failover for one query of the ratio", func(t *testing.T) {
+		goodMetric := func(c *CountMetricsSpec) *MetricSpec { return c.GoodMetric }
+		badMetric := func(c *CountMetricsSpec) *MetricSpec { return c.BadMetric }
+		totalMetric := func(c *CountMetricsSpec) *MetricSpec { return c.TotalMetric }
+		for name, test := range map[string]struct {
+			SLO    SLO
+			Metric func(c *CountMetricsSpec) *MetricSpec
+		}{
+			"only good":            {SLO: validCountMetricSLO(v1alpha.CloudWatch), Metric: goodMetric},
+			"only bad":             {SLO: validBadOverTotalCloudWatchSLO(), Metric: badMetric},
+			"only total with good": {SLO: validCountMetricSLO(v1alpha.CloudWatch), Metric: totalMetric},
+			"only total with bad":  {SLO: validBadOverTotalCloudWatchSLO(), Metric: totalMetric},
+		} {
+			t.Run(name, func(t *testing.T) {
+				slo := test.SLO
+				test.Metric(slo.Spec.Objectives[0].CountMetrics).CloudWatch.Failover = validCloudWatchMetricFailover()
+				err := validate(slo)
 				testutils.AssertContainsErrors(t, slo, err, 1, testutils.ExpectedError{
 					Prop: "spec.objectives[0].countMetrics",
 					Code: rules.ErrorCodeEqualTo,
 				})
-			}
-		})
-	}
+			})
+		}
+	})
 }
 
 func validBadOverTotalCloudWatchSLO() SLO {
