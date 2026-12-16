@@ -3,10 +3,12 @@ package slo
 import (
 	"embed"
 	"path"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nobl9/govy/pkg/govy"
@@ -540,6 +542,24 @@ func TestCloudWatch_Failover(t *testing.T) {
 	})
 }
 
+func TestCloudWatchMetricFailover_FieldsMatchCloudWatchMetric(t *testing.T) {
+	metricType := reflect.TypeOf(CloudWatchMetric{})
+	failoverType := reflect.TypeOf(CloudWatchMetricFailover{})
+	var metricFields []reflect.StructField
+	for i := range metricType.NumField() {
+		if field := metricType.Field(i); field.Name != "Failover" {
+			metricFields = append(metricFields, field)
+		}
+	}
+	require.Len(t, metricFields, failoverType.NumField())
+	for i, field := range metricFields {
+		failoverField := failoverType.Field(i)
+		assert.Equal(t, field.Name, failoverField.Name)
+		assert.Equal(t, field.Type, failoverField.Type, field.Name)
+		assert.Equal(t, field.Tag, failoverField.Tag, field.Name)
+	}
+}
+
 func validCloudWatchMetricFailover() *CloudWatchMetricFailover {
 	return &CloudWatchMetricFailover{
 		Region:     ptr("us-west-2"),
@@ -567,27 +587,36 @@ func TestCloudWatch_CountMetrics(t *testing.T) {
 		testutils.AssertNoError(t, slo, err)
 	})
 	for name, test := range map[string]struct {
-		SLO             SLO
-		FailoverOnTotal bool
+		SLO                 SLO
+		FailoverOnGoodOrBad bool
+		FailoverOnTotal     bool
 	}{
-		"failover for good and total": {SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnTotal: true},
-		"failover for bad and total":  {SLO: validBadOverTotalCloudWatchSLO(), FailoverOnTotal: true},
-		"failover only for good":      {SLO: validCountMetricSLO(v1alpha.CloudWatch)},
-		"failover only for bad":       {SLO: validBadOverTotalCloudWatchSLO()},
+		"failover for good and total": {
+			SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnGoodOrBad: true, FailoverOnTotal: true,
+		},
+		"failover for bad and total": {
+			SLO: validBadOverTotalCloudWatchSLO(), FailoverOnGoodOrBad: true, FailoverOnTotal: true,
+		},
+		"failover only for good":            {SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnGoodOrBad: true},
+		"failover only for bad":             {SLO: validBadOverTotalCloudWatchSLO(), FailoverOnGoodOrBad: true},
+		"failover only for total with good": {SLO: validCountMetricSLO(v1alpha.CloudWatch), FailoverOnTotal: true},
+		"failover only for total with bad":  {SLO: validBadOverTotalCloudWatchSLO(), FailoverOnTotal: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			slo := test.SLO
 			countMetrics := slo.Spec.Objectives[0].CountMetrics
-			for _, metric := range []*MetricSpec{countMetrics.GoodMetric, countMetrics.BadMetric} {
-				if metric != nil {
-					metric.CloudWatch.Failover = validCloudWatchMetricFailover()
+			if test.FailoverOnGoodOrBad {
+				for _, metric := range []*MetricSpec{countMetrics.GoodMetric, countMetrics.BadMetric} {
+					if metric != nil {
+						metric.CloudWatch.Failover = validCloudWatchMetricFailover()
+					}
 				}
 			}
 			if test.FailoverOnTotal {
 				countMetrics.TotalMetric.CloudWatch.Failover = validCloudWatchMetricFailover()
 			}
 			err := validate(slo)
-			if test.FailoverOnTotal {
+			if test.FailoverOnGoodOrBad == test.FailoverOnTotal {
 				testutils.AssertNoError(t, slo, err)
 			} else {
 				testutils.AssertContainsErrors(t, slo, err, 1, testutils.ExpectedError{
