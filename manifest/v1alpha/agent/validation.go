@@ -310,6 +310,11 @@ var (
 			OmitEmpty().
 			Rules(rules.GTE(15)),
 	)
+	cloudWatchValidation = govy.New[CloudWatchConfig](
+		govy.ForPointer(func(c CloudWatchConfig) *v1alpha.CloudWatchFailoverConfig { return c.Failover }).
+			WithName("failover").
+			Include(v1alpha.CloudWatchFailoverValidation()),
+	)
 	// URL only.
 	appDynamicsValidation   = newURLValidator(func(a AppDynamicsConfig) string { return a.URL })
 	splunkValidation        = newURLValidator(func(s SplunkConfig) string { return s.URL })
@@ -320,11 +325,6 @@ var (
 	sumoLogicValidation     = newURLValidator(func(s SumoLogicConfig) string { return s.URL })
 	instanaValidation       = newURLValidator(func(i InstanaConfig) string { return i.URL })
 	influxDBValidation      = newURLValidator(func(i InfluxDBConfig) string { return i.URL })
-	cloudWatchValidation    = govy.New[CloudWatchConfig](
-		govy.ForPointer(func(c CloudWatchConfig) *v1alpha.CloudWatchFailoverConfig { return c.Failover }).
-			WithName("failover").
-			Include(v1alpha.CloudWatchFailoverValidation()),
-	)
 	// Empty configs.
 	thousandEyesValidation = govy.New[ThousandEyesConfig]()
 	bigQueryValidation     = govy.New[BigQueryConfig]()
