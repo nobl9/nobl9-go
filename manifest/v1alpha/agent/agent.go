@@ -91,6 +91,8 @@ type Status struct {
 	NewestBetaAgentVersion   string                  `json:"newestBetaAgentVersion,omitempty"`
 	Environment              Environment             `json:"environment"`
 	Failover                 *v1alpha.FailoverStatus `json:"failover,omitempty"`
+
+	DataSourceError *v1alpha.DataSourceError `json:"dataSourceError,omitempty"`
 }
 
 // Environment holds environment-specific variables for the Agent.

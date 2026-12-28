@@ -77,6 +77,8 @@ type Spec struct {
 type Status struct {
 	DirectType string                  `json:"directType"`
 	Failover   *v1alpha.FailoverStatus `json:"failover,omitempty"`
+
+	DataSourceError *v1alpha.DataSourceError `json:"dataSourceError,omitempty"`
 }
 
 var validDirectTypes = map[v1alpha.DataSourceType]struct{}{

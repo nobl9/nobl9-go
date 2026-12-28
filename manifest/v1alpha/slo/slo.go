@@ -211,7 +211,19 @@ type ErrorDetails struct {
 	LogTimestamp     *time.Time `json:"logTimestamp"`
 	HTTPStatusCode   *int       `json:"httpStatusCode"`
 	Query            string     `json:"query"`
+	// Reason is one of the ErrorDetailsReason constants for an invalid metric with a known cause, empty otherwise.
+	Reason string `json:"reason,omitempty"`
+	// Cause is set only when Reason is [ErrorDetailsReasonDataSourceUnreachable].
+	Cause v1alpha.DataSourceUnreachableCause `json:"cause,omitempty"`
 }
+
+// Values of [ErrorDetails.Reason].
+const (
+	ErrorDetailsReasonInvalidCredentials    = "invalidCredentials"
+	ErrorDetailsReasonAccessDenied          = "accessDenied"
+	ErrorDetailsReasonInvalidQuery          = "invalidQuery"
+	ErrorDetailsReasonDataSourceUnreachable = "dataSourceUnreachable"
+)
 
 type ValidationDetails struct {
 	*ErrorDetails

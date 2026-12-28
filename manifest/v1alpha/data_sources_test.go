@@ -1,6 +1,7 @@
 package v1alpha
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -193,5 +194,44 @@ func TestGetQueryDelayDefaults_AllDataSourcesAreDefined(t *testing.T) {
 	defaults := GetQueryDelayDefaults()
 	for _, typ := range DataSourceTypeValues() {
 		assert.Contains(t, defaults, typ)
+	}
+}
+
+func TestDataSourceError_JSON(t *testing.T) {
+	tests := map[string]struct {
+		in   DataSourceError
+		want string
+	}{
+		"state without an error": {
+			in:   DataSourceError{State: DataSourceErrorStateVerifying},
+			want: `{"state":"verifying"}`,
+		},
+		"rejected credentials": {
+			in: DataSourceError{
+				State:          DataSourceErrorStateDegraded,
+				Reason:         DataSourceErrorReasonInvalidCredentials,
+				Since:          time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+				HTTPStatusCode: 401,
+				AffectedSLOs:   1,
+				TotalSLOs:      2,
+			},
+			want: `{"state":"degraded","reason":"invalidCredentials","since":"2026-01-02T03:04:05Z",` +
+				`"httpStatusCode":401,"affectedSlos":1,"totalSlos":2}`,
+		},
+		"unreachable data source": {
+			in: DataSourceError{
+				State:  DataSourceErrorStateAll,
+				Reason: DataSourceErrorReasonDataSourceUnreachable,
+				Cause:  DataSourceUnreachableCauseHostNotFound,
+			},
+			want: `{"state":"all","reason":"dataSourceUnreachable","cause":"hostNotFound"}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(tc.in)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, string(data))
+		})
 	}
 }

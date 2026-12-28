@@ -64,3 +64,13 @@ func TestAnomalyConfigNoData_TreatZeroAsNoDataSerialization(t *testing.T) {
 		})
 	}
 }
+
+func TestErrorDetails_EmptyReasonAndCauseAreOmitted(t *testing.T) {
+	data, err := json.Marshal(ErrorDetails{ValidationResult: "invalid"})
+	require.NoError(t, err)
+	assert.JSONEq(
+		t,
+		`{"message":null,"validationResult":"invalid","logTimestamp":null,"httpStatusCode":null,"query":""}`,
+		string(data),
+	)
+}
