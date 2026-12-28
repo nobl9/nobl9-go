@@ -218,6 +218,14 @@ func TestDataSourceError_JSON(t *testing.T) {
 			want: `{"state":"degraded","reason":"invalidCredentials","since":"2026-01-02T03:04:05Z",` +
 				`"httpStatusCode":401,"affectedSlos":1,"totalSlos":2}`,
 		},
+		"unreachable data source": {
+			in: DataSourceError{
+				State:  DataSourceErrorStateAll,
+				Reason: DataSourceErrorReasonDataSourceUnreachable,
+				Cause:  DataSourceUnreachableCauseHostNotFound,
+			},
+			want: `{"state":"all","reason":"dataSourceUnreachable","cause":"hostNotFound"}`,
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
