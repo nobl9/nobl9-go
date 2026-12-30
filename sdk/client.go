@@ -21,6 +21,7 @@ import (
 	"github.com/nobl9/nobl9-go/sdk/endpoints/mcp"
 	"github.com/nobl9/nobl9-go/sdk/endpoints/objects"
 	"github.com/nobl9/nobl9-go/sdk/endpoints/prometheus"
+	"github.com/nobl9/nobl9-go/sdk/endpoints/recommendations"
 	"github.com/nobl9/nobl9-go/sdk/endpoints/replay"
 	"github.com/nobl9/nobl9-go/sdk/endpoints/reports"
 	"github.com/nobl9/nobl9-go/sdk/endpoints/slianalyzer"
@@ -127,6 +128,11 @@ func (c *Client) DataSource() datasource.Versions {
 // SLIAnalyzer is used to access a specific SLI Analyzer API version.
 func (c *Client) SLIAnalyzer() slianalyzer.Versions {
 	return slianalyzer.NewVersions(c)
+}
+
+// Recommendations is used to access a specific recommendations API version.
+func (c *Client) Recommendations() recommendations.Versions {
+	return recommendations.NewVersions(c)
 }
 
 // SLOStatusAPI is used to access specific SLO Status API version.
