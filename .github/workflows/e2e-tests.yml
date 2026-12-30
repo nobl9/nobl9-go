@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: true
+      skipTests:
+        description: Go test regular expression matching tests to skip
+        required: false
+        type: string
+        default: ""
       httpRequestTimeout:
         description: Timeout for every HTTP request to the Nobl9 API
         required: false
@@ -55,6 +60,7 @@ jobs:
           max_attempts: 3
           command: make test/e2e
         env:
+          GOFLAGS: "-skip=${{ inputs.skipTests }}"
           NOBL9_SDK_CLIENT_ID: ${{ inputs.clientId }}
           NOBL9_SDK_CLIENT_SECRET: ${{ secrets.clientSecret }}
           NOBL9_SDK_OKTA_ORG_URL: ${{ inputs.oktaOrgUrl }}
